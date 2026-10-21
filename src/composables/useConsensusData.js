@@ -103,7 +103,7 @@ export async function createSession(payload) {
         type: consensusStructure.value.type,
         subType: consensusStructure.value.subType,
         title: `${DEFAULT_TITLE} — ${payload.question}`,
-        shareWithGroup: false,
+        shareWithGroup: true,
         shareWithDepartment: false,
         public: false,
         content: serializeSession(session),
@@ -114,41 +114,64 @@ export async function createSession(payload) {
     return doc;
 }
 
+// Eigene Stimme ohne Überschreiben fremder Stimmen speichern: frische Fassung aus
+// DocPouch laden, NUR den eigenen Eintrag in `votes` setzen, dann speichern. Hält
+// das Zeitfenster für gleichzeitige Stimmen klein (ohne eigenen DocPouch-Endpunkt
+// ist mehr nicht möglich).
+async function saveOwnVote(sessionId, participant, entry) {
+    const [doc] = await dpClient.fetchDocuments({ _id: sessionId });
+    const fresh = deserializeSession(doc);
+    fresh.votes = { ...fresh.votes, [participant]: entry };
+    await persist(fresh);
+    return fresh;
+}
+
+// Frische Fassung in Liste + ggf. currentSession ersetzen
+function replaceSession(sessionId, fresh) {
+    const i = sessions.value.findIndex(s => s._id === sessionId);
+    if (i >= 0) sessions.value[i] = fresh;
+    if (currentSession.value && currentSession.value._id === sessionId) {
+        currentSession.value = fresh;
+    }
+}
+
 // Teilnehmer der Session anmelden (leerer Stimmzettel) und Session als aktiv setzen
 export async function joinSession(sessionId, participant) {
     const session = sessions.value.find(s => s._id === sessionId);
     if (!session) return null;
+    let fresh = session;
     if (!session.votes[participant]) {
-        session.votes[participant] = { hasVoted: false, votes: {} };
-        await persist(session);
+        fresh = await saveOwnVote(sessionId, participant, { hasVoted: false, votes: {} });
+        replaceSession(sessionId, fresh);
     }
-    currentSession.value = session;
-    return session;
+    currentSession.value = fresh;
+    return fresh;
 }
 
 export async function submitVotes(session, participant, votes) {
-    const next = { ...session.votes, [participant]: { hasVoted: true, votes: { ...votes } } };
-    session.votes = next;
-    await persist(session);
-    return session;
+    const fresh = await saveOwnVote(session._id, participant, { hasVoted: true, votes: { ...votes } });
+    replaceSession(session._id, fresh);
+    return fresh;
 }
 
 export async function persist(session) {
+    // Freigabe-Felder werden nur beim Anlegen gesendet — beim Aktualisieren bleiben
+    // sie unangetastet, damit Teilen beim nächsten Speichern nicht zurückgesetzt wird.
+    const sharing = { shareWithGroup: true, shareWithDepartment: false, public: false };
     const base = {
         type: consensusStructure.value.type,
         subType: consensusStructure.value.subType,
         title: session.title || `${DEFAULT_TITLE} — ${session.question}`,
-        shareWithGroup: false,
-        shareWithDepartment: false,
-        public: false,
         content: serializeSession(session),
     };
-    const canUpdate = !session.owner
-        || (currentUserId.value && session.owner === currentUserId.value);
-    if (session._id && canUpdate) {
-        await dpClient.updateDocument(session._id, base);
+    if (session._id) {
+        // Besitzerin darf alles ändern; Mitglieder (nur via Gruppe sichtbar) dürfen
+        // laut DocPouch nur `content` ändern — sonst entstünde eine Kopie statt
+        // eines Updates auf dieselbe Session.
+        const isOwner = !session.owner || session.owner === currentUserId.value;
+        await dpClient.updateDocument(session._id, isOwner ? base : { content: base.content });
     } else {
-        const created = await dpClient.createDocument(base);
+        const created = await dpClient.createDocument({ ...base, ...sharing });
         session._id = created._id;
         session.owner = currentUserId.value || '';
         // Liste aktualisieren, falls der Session-Datensatz noch nicht enthalten ist
