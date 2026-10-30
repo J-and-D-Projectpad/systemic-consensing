@@ -6,7 +6,10 @@
       <div class="space-y-6 text-gray-700">
         <div>
           <h4 class="font-semibold text-gray-900 mb-2">What is Systemic Consensus?</h4>
-          <p>Systemic Consensus is a decision-making method that identifies the option with the least resistance in a group, rather than the one with the most approval.</p>
+          <p>
+            Systemic Consensus is a decision-making method that identifies the option with the least
+            resistance in a group, rather than the one with the most approval.
+          </p>
         </div>
 
         <div>
@@ -35,5 +38,4 @@
   </div>
 </template>
 
-<script setup>
-</script>
+<script setup></script>

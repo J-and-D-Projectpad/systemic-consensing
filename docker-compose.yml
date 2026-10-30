@@ -13,7 +13,7 @@ services:
       - OIDC_REGISTRATION_TOKEN=sysconsens-dev-token-123
     restart: unless-stopped
     ports:
-      - "3031:3030"
+      - '3031:3030'
 
   sysconsens:
     build: .
@@ -22,4 +22,4 @@ services:
       - docpouch
     restart: unless-stopped
     ports:
-      - "3001:80"
+      - '3001:80'

@@ -15,9 +15,11 @@ import time
 import urllib.request
 import urllib.error
 
-BASE = "http://localhost:3031"
-USER = "admin"
-PASS = "adminSecret"
+import os
+
+BASE = os.environ.get("DP_BASE", "http://localhost:3031")
+USER = os.environ.get("DP_USER", "admin")
+PASS = os.environ.get("DP_PASSWORD") or (print("Set DP_PASSWORD (copy .env.example)") or __import__("sys").exit(1))
 TYPE = 6
 STRUCTURE_NAME = "Systemic Consensing Session"
 TOOL_NAME = "Systemic Consensing"

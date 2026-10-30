@@ -1,0 +1,9 @@
+# Markdown reports are prose, not code: keep hand-written line breaks.
+*.md
+# Local DocPouch database files (managed by docker)
+docpouch-dev/db/
+docpouch-dev/log/
+# Alt-Prototyp (ungetrackt, lokal)
+frontend/
+backend/
+coverage/

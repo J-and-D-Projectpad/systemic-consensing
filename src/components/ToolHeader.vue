@@ -19,9 +19,9 @@
 defineProps({
   toolName: { type: String, required: true },
   subtitle: { type: String, default: '' },
-  logo:     { type: String, default: '🛠️' },
-  metrics:  { type: String, default: '' },
-  homePath: { type: String, default: '/' },   // '' = kein Link auf dem Titel
+  logo: { type: String, default: '🛠️' },
+  metrics: { type: String, default: '' },
+  homePath: { type: String, default: '/' } // '' = kein Link auf dem Titel
 })
 </script>
 
@@ -45,11 +45,29 @@ defineProps({
   text-decoration: none;
   transition: opacity 0.2s;
 }
-.tool-brand:hover { opacity: 0.9; }
-.tool-logo { font-size: 26px; line-height: 1; }
-.tool-title { font-size: 26px; font-weight: 700; margin: 0; line-height: 1.2; }
-.tool-subtitle { font-size: 14px; color: rgba(255, 255, 255, 0.75); margin: 4px 0 0; }
-.tool-metrics { font-size: 12px; color: rgba(255, 255, 255, 0.55); margin: 6px 0 0; }
+.tool-brand:hover {
+  opacity: 0.9;
+}
+.tool-logo {
+  font-size: 26px;
+  line-height: 1;
+}
+.tool-title {
+  font-size: 26px;
+  font-weight: 700;
+  margin: 0;
+  line-height: 1.2;
+}
+.tool-subtitle {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.75);
+  margin: 4px 0 0;
+}
+.tool-metrics {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+  margin: 6px 0 0;
+}
 .tool-header-actions {
   position: absolute;
   top: 14px;

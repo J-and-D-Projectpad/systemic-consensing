@@ -19,3 +19,9 @@ dp-token*.txt
 # Env-Dateien
 .env
 .env.local
+coverage/
+.env
+.env.*
+!.env.example
+frontend/
+backend/

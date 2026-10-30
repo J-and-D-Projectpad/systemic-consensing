@@ -18,64 +18,102 @@ export default {
   },
   computed: {
     html() {
-      return this.renderMarkdown(this.content);
+      return this.renderMarkdown(this.content)
     }
   },
   methods: {
     renderMarkdown(src) {
-      const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const inline = (t) => t
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-        .replace(/`([^`]+)`/g, '<code>$1</code>')
-        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-        .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-      const lines = String(src).replace(/\r\n/g, '\n').split('\n');
-      let html = '';
-      let i = 0;
+      // Escape HTML BEFORE applying markdown replacements (v-html inert), inkl. Quotes
+      const esc = (t) =>
+        t
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;')
+      const inline = (t) =>
+        esc(t)
+          .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+          .replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+          .replace(
+            /\[([^\]]+)\]\((https?:[^)]+)\)/g,
+            '<a href="$2" target="_blank" rel="noopener">$1</a>'
+          )
+      const lines = String(src).replace(/\r\n/g, '\n').split('\n')
+      let html = ''
+      let i = 0
       while (i < lines.length) {
-        const line = lines[i];
-        if (/^\s*$/.test(line)) { i++; continue; }
+        const line = lines[i]
+        if (/^\s*$/.test(line)) {
+          i++
+          continue
+        }
         if (/^```/.test(line)) {
-          let buf = [];
-          i++;
-          while (i < lines.length && !/^```/.test(lines[i])) { buf.push(lines[i]); i++; }
-          i++;
-          html += '<pre>' + esc(buf.join('\n')) + '</pre>\n';
-          continue;
+          let buf = []
+          i++
+          while (i < lines.length && !/^```/.test(lines[i])) {
+            buf.push(lines[i])
+            i++
+          }
+          i++
+          html += '<pre>' + esc(buf.join('\n')) + '</pre>\n'
+          continue
         }
         if (/^#{1,4}\s/.test(line)) {
-          const m = line.match(/^(#{1,4})\s+(.*)$/);
-          html += '<h' + m[1].length + '>' + inline(m[2]) + '</h' + m[1].length + '>\n';
-          i++;
-          continue;
+          const m = line.match(/^(#{1,4})\s+(.*)$/)
+          if (!m) {
+            i++
+            continue
+          }
+          html += '<h' + m[1].length + '>' + inline(m[2]) + '</h' + m[1].length + '>\n'
+          i++
+          continue
         }
         if (/^[-*]\s+/.test(line) || /^\d+\.\s+/.test(line)) {
-          let items = [];
+          let items = []
           while (i < lines.length && (/^[-*]\s+/.test(lines[i]) || /^\d+\.\s+/.test(lines[i]))) {
-            items.push('<li>' + inline(lines[i].replace(/^[-*]\s+/, '').replace(/^\d+\.\s+/, '')) + '</li>');
-            i++;
+            items.push(
+              '<li>' + inline(lines[i].replace(/^[-*]\s+/, '').replace(/^\d+\.\s+/, '')) + '</li>'
+            )
+            i++
           }
-          html += '<ul>' + items.join('') + '</ul>\n';
-          continue;
+          html += '<ul>' + items.join('') + '</ul>\n'
+          continue
         }
         if (/^>/.test(line)) {
-          let buf = [];
-          while (i < lines.length && /^>/.test(lines[i])) { buf.push(inline(lines[i].replace(/^>\s?/, ''))); i++; }
-          html += '<blockquote>' + buf.join('<br>') + '</blockquote>\n';
-          continue;
+          let buf = []
+          while (i < lines.length && /^>/.test(lines[i])) {
+            buf.push(inline(lines[i].replace(/^>\s?/, '')))
+            i++
+          }
+          html += '<blockquote>' + buf.join('<br>') + '</blockquote>\n'
+          continue
         }
-        if (/^---+\s*$/.test(line)) { html += '<hr>\n'; i++; continue; }
-        let buf = [];
-        while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^#{1,4}\s/.test(lines[i]) && !/^```/.test(lines[i]) && !/^[-*]\s+/.test(lines[i]) && !/^\d+\.\s+/.test(lines[i]) && !/^>/.test(lines[i])) {
-          buf.push(inline(lines[i]));
-          i++;
+        if (/^---+\s*$/.test(line)) {
+          html += '<hr>\n'
+          i++
+          continue
         }
-        html += '<p>' + buf.join('<br>') + '</p>\n';
+        let buf = []
+        while (
+          i < lines.length &&
+          !/^\s*$/.test(lines[i]) &&
+          !/^#{1,4}\s/.test(lines[i]) &&
+          !/^```/.test(lines[i]) &&
+          !/^[-*]\s+/.test(lines[i]) &&
+          !/^\d+\.\s+/.test(lines[i]) &&
+          !/^>/.test(lines[i])
+        ) {
+          buf.push(inline(lines[i]))
+          i++
+        }
+        html += '<p>' + buf.join('<br>') + '</p>\n'
       }
-      return html;
+      return html
     }
   }
-};
+}
 </script>
 
 <style>
@@ -133,10 +171,22 @@ export default {
   line-height: 1.6;
   color: #333;
 }
-.help-body h1 { font-size: 20px; margin: 0 0 10px; }
-.help-body h2 { font-size: 17px; margin: 18px 0 8px; }
-.help-body h3 { font-size: 15px; margin: 16px 0 6px; }
-.help-body h4 { font-size: 14px; margin: 14px 0 6px; }
+.help-body h1 {
+  font-size: 20px;
+  margin: 0 0 10px;
+}
+.help-body h2 {
+  font-size: 17px;
+  margin: 18px 0 8px;
+}
+.help-body h3 {
+  font-size: 15px;
+  margin: 16px 0 6px;
+}
+.help-body h4 {
+  font-size: 14px;
+  margin: 14px 0 6px;
+}
 .help-body pre {
   background: #f6f8fa;
   border-radius: 8px;
@@ -151,15 +201,28 @@ export default {
   border-radius: 4px;
   font-size: 13px;
 }
-.help-body ul { padding-left: 20px; margin: 8px 0; }
-.help-body li { margin: 4px 0; }
-.help-body p { margin: 10px 0; }
-.help-body a { color: #2563eb; }
+.help-body ul {
+  padding-left: 20px;
+  margin: 8px 0;
+}
+.help-body li {
+  margin: 4px 0;
+}
+.help-body p {
+  margin: 10px 0;
+}
+.help-body a {
+  color: #2563eb;
+}
 .help-body blockquote {
   border-left: 3px solid #ddd;
   margin: 10px 0;
   padding-left: 12px;
   color: #555;
 }
-.help-body hr { border: none; border-top: 1px solid #eee; margin: 16px 0; }
+.help-body hr {
+  border: none;
+  border-top: 1px solid #eee;
+  margin: 16px 0;
+}
 </style>

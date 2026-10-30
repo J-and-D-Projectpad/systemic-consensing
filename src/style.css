@@ -18,4 +18,6 @@
   flex-shrink: 0;
 }
 
-.btn-help:hover { filter: brightness(1.15); }
+.btn-help:hover {
+  filter: brightness(1.15);
+}
