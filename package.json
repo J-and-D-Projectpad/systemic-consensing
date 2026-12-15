@@ -14,7 +14,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "docpouch-client": "^1.2.1",
+    "docpouch-client": "^1.4.0",
     "vue": "^3.5.35"
   },
   "devDependencies": {

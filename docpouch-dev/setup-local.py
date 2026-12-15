@@ -94,6 +94,8 @@ def main():
                 {"name": "endTime", "displayName": "End Time", "type": "string"},
                 {"name": "status", "displayName": "Status", "type": "string"},
                 {"name": "votes", "displayName": "Votes", "type": "object"},
+                {"name": "sourceDocs", "displayName": "Source Documents (data-flow inputs)", "type": "array"},
+                {"name": "inheritedData", "displayName": "Inherited Data (origin doc IDs)", "type": "object"},
             ],
         }
         out = api("POST", "/structures/create", payload, token=token)
@@ -116,7 +118,7 @@ def main():
             "content": {
                 "name": TOOL_NAME,
                 "description": "Entscheidungs-Tool nach der Methode des Systemischen Konsenses (Skala 0-10).",
-                "url": "http://localhost:3001/Tools/SysConsens/",
+                "url": "http://localhost:3001/tc/SysConsens/",
                 "responsible": "",
                 "icon": ICON,
                 "incomingDataStructureIDs": [],
@@ -137,7 +139,7 @@ def main():
         else:
             print("TDD FAILED:", json.dumps(out)[:300], file=sys.stderr)
 
-    print("DONE. App: http://localhost:3001/Tools/SysConsens/")
+    print("DONE. App: http://localhost:3001/tc/SysConsens/")
 
 
 if __name__ == "__main__":

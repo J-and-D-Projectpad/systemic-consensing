@@ -7,9 +7,10 @@
       <div class="grid grid-cols-3 gap-1 mb-3">
         <button
           @click="sessionMode = 'join'"
+          :disabled="!configLoaded"
           :title="sessionMode === 'join' ? 'Join Session (current)' : 'Join Session'"
           :class="[
-            'px-2 py-2 text-xs font-medium rounded transition-colors',
+            'px-2 py-2 text-xs font-medium rounded transition-colors disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed',
             sessionMode === 'join'
               ? 'bg-blue-100 text-blue-700 border border-blue-300'
               : 'bg-gray-100 text-gray-700 border border-gray-300'
@@ -19,9 +20,10 @@
         </button>
         <button
           @click="sessionMode = 'create'"
+          :disabled="!configLoaded"
           :title="sessionMode === 'create' ? 'Create Session (current)' : 'Create Session'"
           :class="[
-            'px-2 py-2 text-xs font-medium rounded transition-colors',
+            'px-2 py-2 text-xs font-medium rounded transition-colors disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed',
             sessionMode === 'create'
               ? 'bg-green-100 text-green-700 border border-green-300'
               : 'bg-gray-100 text-gray-700 border border-gray-300'
@@ -31,9 +33,10 @@
         </button>
         <button
           @click="sessionMode = 'import'"
+          :disabled="!configLoaded"
           :title="sessionMode === 'import' ? 'Import Session (current)' : 'Import Session'"
           :class="[
-            'px-2 py-2 text-xs font-medium rounded transition-colors',
+            'px-2 py-2 text-xs font-medium rounded transition-colors disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed',
             sessionMode === 'import'
               ? 'bg-purple-100 text-purple-700 border border-purple-300'
               : 'bg-gray-100 text-gray-700 border border-gray-300'
@@ -54,7 +57,8 @@
         />
         <button
           @click="join"
-          class="w-full bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-md text-sm font-medium transition-colors"
+          :disabled="!configLoaded"
+          class="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white px-3 py-2 rounded-md text-sm font-medium transition-colors"
           title="Join Session"
         >
           Join Session
@@ -67,8 +71,9 @@
               v-for="s in sessions"
               :key="s._id"
               @click="joinSessionById(s._id)"
+              :disabled="!configLoaded"
               :title="s.question"
-              class="w-full text-left px-3 py-2 text-xs bg-gray-50 hover:bg-blue-50 rounded border border-gray-200 transition-colors"
+              class="w-full text-left px-3 py-2 text-xs bg-gray-50 hover:bg-blue-50 disabled:bg-gray-100 disabled:text-gray-400 rounded border border-gray-200 transition-colors"
             >
               <div class="font-medium text-gray-900">{{ s.question }}</div>
               <div class="text-gray-500">
@@ -79,60 +84,37 @@
         </div>
       </div>
 
-      <!-- Import JSON Form -->
+      <!-- Import via Data Import Template (DIT) -->
       <div v-if="sessionMode === 'import'" class="space-y-2">
-        <label class="block text-xs font-medium text-gray-700">Import JSON File</label>
-        <input
-          type="file"
-          accept=".json"
-          @change="handleFileUpload"
-          class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
-        />
-
-        <div v-if="importedData" class="space-y-3 mt-3 p-3 bg-purple-50 rounded border">
-          <div class="text-xs font-medium text-purple-900">
-            📄 {{ importedData.title || 'Imported Document' }}
-          </div>
-
-          <div v-if="availableCategories.length > 0">
-            <label class="block text-xs font-medium text-gray-700 mb-1">Vote on Category:</label>
-            <select
-              v-model="selectedCategory"
-              class="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-purple-500"
-            >
-              <option value="">Select category...</option>
-              <option v-for="cat in availableCategories" :key="cat" :value="cat">
-                {{ cat }} ({{ getCategoryItems(cat).length }} items)
-              </option>
-            </select>
-          </div>
-
-          <div v-if="selectedCategory" class="max-h-32 overflow-y-auto">
-            <div class="text-xs font-medium text-gray-700 mb-1">Preview:</div>
-            <div class="space-y-1">
-              <div
-                v-for="(item, index) in getCategoryItems(selectedCategory).slice(0, 3)"
-                :key="index"
-                class="text-xs p-2 bg-white rounded border"
-              >
-                {{ item.description || item.name || item.title || JSON.stringify(item) }}
-              </div>
-              <div
-                v-if="getCategoryItems(selectedCategory).length > 3"
-                class="text-xs text-gray-500 text-center"
-              >
-                ... and {{ getCategoryItems(selectedCategory).length - 3 }} more
-              </div>
-            </div>
-          </div>
-
+        <div
+          v-if="!configLoaded"
+          class="text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2"
+        >
+          Import is disabled until this tool's configuration has been loaded.
+        </div>
+        <div v-else-if="ditLoading" class="text-xs text-gray-500">
+          Loading Data Import Templates…
+        </div>
+        <div
+          v-else-if="ditError"
+          class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2"
+        >
+          {{ ditError }}
+        </div>
+        <div v-else class="space-y-2">
+          <p class="text-xs text-gray-600">
+            Only imports defined by the Toolchain Dashboard (Data Import Templates) are available.
+          </p>
           <button
-            @click="createFromImport"
-            :disabled="!selectedCategory"
-            class="w-full bg-purple-600 hover:bg-purple-700 disabled:bg-gray-400 text-white px-3 py-2 rounded-md text-sm font-medium transition-colors"
-            title="Create Session from Import"
+            v-for="imp in ditImports"
+            :key="imp.id"
+            @click="$emit('create-from-dit', imp)"
+            :disabled="importBusy"
+            class="w-full text-left px-3 py-2 text-xs bg-purple-50 hover:bg-purple-100 disabled:bg-gray-100 disabled:text-gray-400 rounded border border-purple-200 transition-colors"
+            :title="`Import options from ${imp.sourceToolName}`"
           >
-            Create Session from Import
+            <div class="font-medium text-purple-900">{{ imp.templateName }}</div>
+            <div class="text-gray-600">from {{ imp.sourceToolName }} · {{ imp.structureName }}</div>
           </button>
         </div>
       </div>
@@ -141,7 +123,8 @@
       <div v-if="sessionMode === 'create'" class="space-y-2">
         <button
           @click="showCreateForm = !showCreateForm"
-          class="w-full bg-green-600 hover:bg-green-700 text-white px-3 py-2 rounded-md text-sm font-medium transition-colors"
+          :disabled="!configLoaded"
+          class="w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white px-3 py-2 rounded-md text-sm font-medium transition-colors"
           :title="showCreateForm ? 'Cancel' : 'Create Session'"
         >
           {{ showCreateForm ? 'Cancel' : 'Create Session' }}
@@ -180,7 +163,7 @@
           </div>
           <button
             @click="create"
-            :disabled="!canCreateSession"
+            :disabled="!canCreateSession || !configLoaded"
             class="w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white px-3 py-2 rounded-md text-sm font-medium transition-colors"
             title="Create & Start"
           >
@@ -274,17 +257,19 @@ defineProps({
   votedCount: { type: Number, default: 0 },
   timeRemaining: { type: String, default: '' },
   hasVoted: { type: Boolean, default: false },
-  sortedResults: { type: Array, default: () => [] }
+  sortedResults: { type: Array, default: () => [] },
+  configLoaded: { type: Boolean, default: false },
+  ditImports: { type: Array, default: () => [] },
+  ditLoading: { type: Boolean, default: false },
+  ditError: { type: String, default: '' },
+  importBusy: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['join', 'create', 'create-from-import', 'export'])
+const emit = defineEmits(['join', 'create', 'create-from-dit', 'export'])
 
 const sessionMode = ref('join')
 const joinSessionId = ref('')
 const showCreateForm = ref(false)
-const importedData = ref(null)
-const selectedCategory = ref('')
-const availableCategories = ref([])
 
 const newSession = ref({
   question: '',
@@ -322,77 +307,6 @@ function create() {
   })
   newSession.value = { question: '', optionsText: '', hours: 24 }
   showCreateForm.value = false
-  sessionMode.value = 'join'
-}
-
-function handleFileUpload(event) {
-  const file = event.target.files[0]
-  if (!file) return
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    try {
-      const data = JSON.parse(e.target.result)
-      importedData.value = data
-      detectCategories(data)
-    } catch (error) {
-      alert('Invalid JSON file. Please check the format.')
-      console.error('JSON parsing error:', error)
-    }
-  }
-  reader.readAsText(file)
-}
-
-function detectCategories(data) {
-  const categories = []
-  if (data.swot) {
-    Object.keys(data.swot).forEach((key) => {
-      if (Array.isArray(data.swot[key]) && data.swot[key].length > 0) {
-        categories.push(key)
-      }
-    })
-  }
-  Object.keys(data).forEach((key) => {
-    if (Array.isArray(data[key]) && data[key].length > 0) {
-      const firstItem = data[key][0]
-      if (
-        typeof firstItem === 'object' &&
-        (firstItem.description || firstItem.name || firstItem.title)
-      ) {
-        categories.push(key)
-      }
-    }
-  })
-  availableCategories.value = [...new Set(categories)]
-}
-
-function getCategoryItems(category) {
-  if (!importedData.value) return []
-  if (importedData.value.swot && importedData.value.swot[category]) {
-    return importedData.value.swot[category]
-  }
-  if (Array.isArray(importedData.value[category])) {
-    return importedData.value[category]
-  }
-  return []
-}
-
-function createFromImport() {
-  if (!selectedCategory.value || !importedData.value) return
-  const items = getCategoryItems(selectedCategory.value)
-  const options = items.map((item, index) => {
-    return item.description || item.name || item.title || `Item ${index + 1}`
-  })
-  emit('create-from-import', {
-    question: `Vote on ${selectedCategory.value} from: ${importedData.value.title || 'Imported Document'}`,
-    options,
-    endTime: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-    importedData: importedData.value,
-    category: selectedCategory.value,
-    originalItems: items
-  })
-  importedData.value = null
-  selectedCategory.value = ''
-  availableCategories.value = []
   sessionMode.value = 'join'
 }
 </script>

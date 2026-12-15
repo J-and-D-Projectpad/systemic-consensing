@@ -8,11 +8,12 @@ export const OIDC_CONFIG = {
   issuer: `${DOCPOUCH_URL}/oidc`,
   clientId: '-JU31pfHpF6sNaPFYPUkOrXsXHky8Gz023pizHNLhjf',
   redirectUri: IS_LOCAL
-    ? 'http://localhost:3001/'
+    ? 'http://localhost:3001/tc/SysConsens/'
     : window.location.origin + window.location.pathname,
   scope: 'openid profile email offline_access'
 }
 
-// Struktur der Systemische-Konsens-Sessions auf dem DocPouch-Server (type=6, subType=0)
-export const CONSENSUS_STRUCTURE = { type: 6, subType: 0 }
+// Display name of the tool (matches manifest.tool / TDD content.name).
+// The concrete type/subType/structureId are always resolved from the TDD at
+// runtime (useConsensusConfig.js) — never hard-coded here.
 export const TOOL_NAME = 'Systemic Consensing'
