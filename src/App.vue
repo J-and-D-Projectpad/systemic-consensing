@@ -90,6 +90,25 @@
         </div>
       </div>
 
+      <!-- Toolchain registration guard (R2) -->
+      <div
+        v-if="!isConfigLoaded && (configLoadError || loadError)"
+        class="bg-red-50 border-b border-red-200 px-8 py-4"
+      >
+        <p class="text-sm font-semibold text-red-800">
+          ⚠️ This tool is not registered in the toolchain.
+        </p>
+        <p class="text-sm text-red-700 mt-1">
+          {{ configLoadError || loadError }}
+        </p>
+        <p class="text-sm text-red-700 mt-1">
+          Please contact an administrator to register this tool via the
+          <a :href="TOOLCHAIN_URL" target="_blank" rel="noopener" class="underline font-medium"
+            >Toolchain Dashboard</a
+          >. Data operations are disabled until registration is complete.
+        </p>
+      </div>
+
       <!-- Navigation Bar -->
       <div class="bg-slate-100 border-b border-gray-200 px-4 py-2">
         <div class="flex items-center justify-between">
@@ -129,9 +148,14 @@
             :time-remaining="timeRemaining"
             :has-voted="hasVoted"
             :sorted-results="sortedResults"
+            :config-loaded="isConfigLoaded"
+            :dit-imports="ditImports"
+            :dit-loading="ditLoading"
+            :dit-error="ditError"
+            :import-busy="importBusy"
             @join="joinSession"
             @create="createSession"
-            @create-from-import="createSessionFromImport"
+            @create-from-dit="createSessionFromDit"
             @export="exportResults"
           />
         </div>
@@ -235,7 +259,8 @@ import {
   createSession as createDocSession,
   joinSession as joinDocSession,
   submitVotes as persistVotes,
-  persist as saveSession
+  persist as saveSession,
+  loadError
 } from './composables/useConsensusData.js'
 import {
   loadConsensusConfig,
@@ -243,6 +268,13 @@ import {
   isConfigLoaded,
   configLoadError
 } from './composables/useConsensusConfig.js'
+import {
+  ditImports,
+  ditLoading,
+  ditError,
+  loadDitImports,
+  importFromDit
+} from './composables/useDit.js'
 
 const TOOLCHAIN_URL =
   import.meta.env.VITE_TOOLCHAIN_URL ||
@@ -253,6 +285,7 @@ const dismissed = ref(false)
 const showHelp = ref(false)
 
 const demoLoaded = ref(false)
+const importBusy = ref(false)
 let demoSessionId = null
 
 function toggleDemo() {
@@ -289,8 +322,12 @@ function toggleDemo() {
 }
 
 async function saveCurrentSession() {
-  if (!currentSession.value) return
-  await saveSession(currentSession.value)
+  if (!currentSession.value || !isConfigLoaded.value) return
+  try {
+    await saveSession(currentSession.value)
+  } catch (e) {
+    alert('Save failed: ' + (e?.message || e))
+  }
 }
 
 async function loadSessionsFromDocPouch() {
@@ -306,18 +343,34 @@ const tabs = [
   { id: 'about', label: 'About' }
 ]
 
-onMounted(async () => {
-  await initAuth()
-  if (isAuthenticated.value) {
+let toolDataPromise = null
+
+async function initToolData() {
+  if (!isAuthenticated.value) return
+  if (toolDataPromise) return toolDataPromise
+  toolDataPromise = (async () => {
+    await loadConsensusConfig()
+    if (!isConfigLoaded.value) return
     await loadSessions()
     if (!currentSession.value && sessions.value.length) {
       currentSession.value = sessions.value[0]
     }
+    await loadDitImports()
+  })()
+  try {
+    await toolDataPromise
+  } finally {
+    toolDataPromise = null
   }
+}
+
+onMounted(async () => {
+  await initAuth()
+  if (isAuthenticated.value) await initToolData()
 })
 
 watch(isAuthenticated, (v) => {
-  if (v) loadConsensusConfig()
+  if (v) initToolData()
 })
 
 const participantCount = computed(() => {
@@ -383,30 +436,55 @@ const sortedResults = computed(() => {
 })
 
 async function joinSession(sessionId) {
-  const session = await joinDocSession(sessionId, userName.value)
-  if (!session) {
-    alert('Session not found.')
-    return
+  if (!isConfigLoaded.value) return
+  try {
+    const session = await joinDocSession(sessionId, userName.value)
+    if (!session) {
+      alert('Session not found.')
+      return
+    }
+    activeTab.value = 'voting'
+  } catch (e) {
+    alert('Session could not be joined: ' + (e?.message || e))
   }
-  activeTab.value = 'voting'
 }
 
 async function createSession(payload) {
-  const session = await createDocSession(payload)
-  await joinDocSession(session._id, userName.value)
-  activeTab.value = 'voting'
+  if (!isConfigLoaded.value) return
+  try {
+    const session = await createDocSession(payload)
+    await joinDocSession(session._id, userName.value)
+    activeTab.value = 'voting'
+  } catch (e) {
+    alert('Session could not be created: ' + (e?.message || e))
+  }
 }
 
-async function createSessionFromImport(payload) {
-  const session = await createDocSession(payload)
-  await joinDocSession(session._id, userName.value)
-  activeTab.value = 'voting'
+// DIT-driven import: only data explicitly released by a Data Import Template
+// enters the tool. Provenance (sourceDocs/inheritedData) travels with the session.
+async function createSessionFromDit(importDef) {
+  if (!isConfigLoaded.value || importBusy.value) return
+  importBusy.value = true
+  try {
+    const payload = await importFromDit(importDef)
+    const session = await createDocSession(payload)
+    await joinDocSession(session._id, userName.value)
+    activeTab.value = 'voting'
+  } catch (e) {
+    alert('Import failed: ' + (e?.message || e))
+  } finally {
+    importBusy.value = false
+  }
 }
 
 async function submitVotes(votes) {
-  if (!currentSession.value || !userName.value) return
-  await persistVotes(currentSession.value, userName.value, votes)
-  activeTab.value = 'results'
+  if (!isConfigLoaded.value || !currentSession.value || !userName.value) return
+  try {
+    await persistVotes(currentSession.value, userName.value, votes)
+    activeTab.value = 'results'
+  } catch (e) {
+    alert('Voting could not be saved: ' + (e?.message || e))
+  }
 }
 
 // --- Export ---
@@ -462,7 +540,9 @@ const exportJSON = (filename) => {
       participantsVoted: item.participants
     })),
     winner: sortedResults.value[0]?.option,
-    originalData: currentSession.value.importedData || null
+    sourceDocs: Array.isArray(currentSession.value.sourceDocs)
+      ? currentSession.value.sourceDocs
+      : []
   }
   downloadFile(JSON.stringify(exportData, null, 2), `${filename}.json`, 'application/json')
 }

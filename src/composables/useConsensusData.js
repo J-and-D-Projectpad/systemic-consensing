@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { dpClient, currentUserId } from './useAuth.js'
-import { consensusStructure } from './useConsensusConfig.js'
+import { consensusStructure, isConfigLoaded } from './useConsensusConfig.js'
 import { TOOL_NAME } from '../config/docpouch.js'
 
 const sessions = ref([])
@@ -9,6 +9,17 @@ const sessionsLoading = ref(false)
 const loadError = ref('')
 
 const DEFAULT_TITLE = 'Systemic Consensing'
+const NOT_REGISTERED =
+  'This tool is not registered in the toolchain. Please contact an administrator to register it via the Toolchain Dashboard.'
+
+// R2: no data operation may run on a hard-coded structure. Every read/write
+// below resolves the structure through the TDD assignment loaded by
+// useConsensusConfig. Without it we refuse the operation.
+function requireConfig() {
+  if (isConfigLoaded.value && consensusStructure.value) return true
+  loadError.value = NOT_REGISTERED
+  return false
+}
 
 function serializeSession(session) {
   return {
@@ -18,9 +29,12 @@ function serializeSession(session) {
     endTime: session.endTime || null,
     status: session.status || 'open',
     votes: session.votes || {},
-    importedData: session.importedData || null,
-    category: session.category || null,
-    originalItems: session.originalItems || null
+    // Provenance (PR #1 / Source-Tracking.md): always write both keys.
+    sourceDocs: Array.isArray(session.sourceDocs) ? session.sourceDocs : [],
+    inheritedData:
+      session.inheritedData && typeof session.inheritedData === 'object'
+        ? session.inheritedData
+        : {}
   }
 }
 
@@ -30,7 +44,9 @@ function deserializeSession(doc) {
     _id: doc._id,
     owner: doc.owner || '',
     ...c,
-    votes: c.votes || {}
+    votes: c.votes || {},
+    sourceDocs: Array.isArray(c.sourceDocs) ? c.sourceDocs : [],
+    inheritedData: c.inheritedData && typeof c.inheritedData === 'object' ? c.inheritedData : {}
   }
 }
 
@@ -66,6 +82,10 @@ function isPawcamSession(session) {
 export async function loadSessions() {
   sessionsLoading.value = true
   loadError.value = ''
+  if (!requireConfig()) {
+    sessionsLoading.value = false
+    return []
+  }
   try {
     const docs = await dpClient.fetchDocuments({
       type: consensusStructure.value.type,
@@ -92,14 +112,17 @@ export async function loadSessions() {
       }
     }
     sessions.value = loaded
+    return loaded
   } catch (e) {
     loadError.value = e.message || 'Sessions could not be loaded.'
+    return []
   } finally {
     sessionsLoading.value = false
   }
 }
 
 export async function createSession(payload) {
+  if (!requireConfig()) throw new Error(loadError.value)
   const session = {
     title: payload.question,
     question: payload.question,
@@ -107,9 +130,11 @@ export async function createSession(payload) {
     endTime: payload.endTime,
     status: 'open',
     votes: {},
-    importedData: payload.importedData || null,
-    category: payload.category || null,
-    originalItems: payload.originalItems || null
+    sourceDocs: Array.isArray(payload.sourceDocs) ? payload.sourceDocs : [],
+    inheritedData:
+      payload.inheritedData && typeof payload.inheritedData === 'object'
+        ? payload.inheritedData
+        : {}
   }
   const base = {
     type: consensusStructure.value.type,
@@ -131,6 +156,7 @@ export async function createSession(payload) {
 // das Zeitfenster für gleichzeitige Stimmen klein (ohne eigenen DocPouch-Endpunkt
 // ist mehr nicht möglich).
 async function saveOwnVote(sessionId, participant, entry) {
+  if (!requireConfig()) throw new Error(loadError.value)
   const [doc] = await dpClient.fetchDocuments({ _id: sessionId })
   const fresh = deserializeSession(doc)
   fresh.votes = { ...fresh.votes, [participant]: entry }
@@ -149,6 +175,7 @@ function replaceSession(sessionId, fresh) {
 
 // Teilnehmer der Session anmelden (leerer Stimmzettel) und Session als aktiv setzen
 export async function joinSession(sessionId, participant) {
+  if (!requireConfig()) return null
   const session = sessions.value.find((s) => s._id === sessionId)
   if (!session) return null
   let fresh = session
@@ -161,12 +188,14 @@ export async function joinSession(sessionId, participant) {
 }
 
 export async function submitVotes(session, participant, votes) {
+  if (!requireConfig()) return null
   const fresh = await saveOwnVote(session._id, participant, { hasVoted: true, votes: { ...votes } })
   replaceSession(session._id, fresh)
   return fresh
 }
 
 export async function persist(session) {
+  if (!requireConfig()) throw new Error(loadError.value)
   // Freigabe-Felder werden nur beim Anlegen gesendet — beim Aktualisieren bleiben
   // sie unangetastet, damit Teilen beim nächsten Speichern nicht zurückgesetzt wird.
   const sharing = { shareWithGroup: true, shareWithDepartment: false, public: false }

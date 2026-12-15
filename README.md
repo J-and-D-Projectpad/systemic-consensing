@@ -10,10 +10,10 @@ A modern web application for decision-making through **Systemic Consensus** — 
 
 - **Resistance-based voting** — rate your resistance to each option from 0 (no resistance) to 10 (strong opposition)
 - **Live results** — automatic ranking from lowest to highest total resistance
-- **Session management** — create, join and import sessions, stored in DocPouch (no backend needed)
+- **Session management** — create and join sessions, stored in DocPouch (no backend needed)
 - **Multi-participant support** — every authenticated DocPouch user can participate
 - **Time-limited voting periods** — optional session duration
-- **JSON import** — import structured documents (e.g. SWOT) and vote on a selected category
+- **DIT-based import** — import options from upstream tools only through Data Import Templates defined in the Toolchain Dashboard
 - **Multiple export formats** — CSV, JSON, Markdown, Excel
 
 ## Architecture
@@ -23,8 +23,8 @@ A modern web application for decision-making through **Systemic Consensus** — 
 │  Toolchain Hosting        │         │  DocPouch (DB)          │
 │  https://tapassio.pantek.ch│        │  https://docpouch.pantek.app │
 │                           │         │                          │
-│  /Tools/SysConsens (app)  │────────▶│  - Structures            │
-│  /Tools/SysConsens/manifest│ HTTPS   │  - Documents (sessions)  │
+│  /tc/SysConsens (app)  │────────▶│  - Structures            │
+│  /tc/SysConsens/manifest│ HTTPS   │  - Documents (sessions)  │
 │  Tool Manager (TTM)       │         │  - OIDC provider         │
 └───────────────────────────┘         └──────────────────────────┘
 ```
@@ -46,7 +46,7 @@ docker compose up -d --build
 python docpouch-dev/setup-local.py   # legt Struktur + TDD auf der lokalen DocPouch an (idempotent)
 ```
 
-Startet **DocPouch** (`http://localhost:3031`) und die **App** (`http://localhost:3001/Tools/SysConsens/`) als Container. Das Setup-Skript muss nur einmal pro frischer Datenbank laufen.
+Startet **DocPouch** (`http://localhost:3031`) und die **App** (`http://localhost:3001/tc/SysConsens/`) als Container. Das Setup-Skript muss nur einmal pro frischer Datenbank laufen.
 
 ### Local development (ohne Docker für die App)
 
@@ -57,7 +57,7 @@ python docpouch-dev/setup-local.py                        # Struktur + TDD (einm
 npm run dev
 ```
 
-The dev server runs at `http://localhost:3001` and talks to the local DocPouch at `http://localhost:3031` (JWT login, `admin` / `adminSecret`).
+The dev server runs at `http://localhost:3001/tc/SysConsens/` and talks to the local DocPouch at `http://localhost:3031` (JWT login, `admin` / `adminSecret`).
 
 ### Production build
 
@@ -65,11 +65,11 @@ The dev server runs at `http://localhost:3001` and talks to the local DocPouch a
 npm run build
 ```
 
-Output goes to `dist/`. The Vite `base` is `/Tools/SysConsens/`, so the app is deployed as a sub-path of the Toolchain host.
+Output goes to `dist/`. The Vite `base` is `/tc/SysConsens/`, so the app is deployed as a sub-path of the Toolchain host.
 
 ### Production deployment
 
-Deployed via SFTP to `/www/Tools/SysConsens` on `tapassio.pantek.ch` (port `2222`). See `RUNBOOK.md` for the full tool-agnostic integration guide (manifest, DocPouch structures, TDD registration, OIDC client, verification).
+Deployed via SFTP to `/www/Tools/SysConsens` on `tapassio.pantek.ch` (port `2222`) and served publicly at `https://tapassio.pantek.ch/tc/SysConsens/`. See `RUNBOOK.md` for the full tool-agnostic integration guide (manifest, DocPouch structures, TDD registration, OIDC client, verification).
 
 ## Configuration
 
@@ -80,8 +80,7 @@ All environment-specific settings live in `src/config/docpouch.js`:
 | `DOCPOUCH_URL` | `http://localhost:3031` | `https://docpouch.pantek.app` |
 | `AUTH_METHOD` | `jwt` | `oidc` |
 | `OIDC_CONFIG.clientId` | — | auto-registered OIDC client ID |
-| `OIDC_CONFIG.redirectUri` | `http://localhost:3001/` | `https://tapassio.pantek.ch/tc/SysConsens/` |
-| `CONSENSUS_STRUCTURE` | `{ type: 6, subType: 0 }` | `{ type: 6, subType: 0 }` |
+| `OIDC_CONFIG.redirectUri` | `http://localhost:3001/tc/SysConsens/` | `https://tapassio.pantek.ch/tc/SysConsens/` |
 
 > The `redirectUri` must point to the app's own URL on the Toolchain host — not to the DocPouch host.
 
@@ -89,8 +88,10 @@ All environment-specific settings live in `src/config/docpouch.js`:
 
 `public/manifest.json` describes the tool for the Tool Manager (TTM):
 
-- `roles` — the `consensusSession` structure (question, options, endTime, status, votes) stored in DocPouch
+- `roles` — the `consensusSession` structure (question, options, endTime, status, votes, sourceDocs, inheritedData) stored in DocPouch
 - `icon` — base64-encoded PNG icon shown in the Tool Manager
+
+The tool's data structure (`type`/`subType`/`structureId`) is resolved at runtime from the Tool Definition Document (TDD) created by the Dashboard. Imports from other tools are only possible through Data Import Templates (DIT, `type 0 / subType 1`).
 
 ## Project Structure
 
@@ -102,7 +103,9 @@ All environment-specific settings live in `src/config/docpouch.js`:
 │   ├── components/            # LoginView, SessionSidebar, VotingPanel, ResultsPanel, AboutPanel
 │   ├── composables/
 │   │   ├── useAuth.js         # JWT/OIDC authentication against DocPouch
-│   │   └── useConsensusData.js# Session CRUD + voting persistence in DocPouch
+│   │   ├── useConsensusConfig.js # TDD discovery + assignment resolution
+│   │   ├── useConsensusData.js# Session CRUD + voting persistence in DocPouch
+│   │   └── useDit.js          # Data Import Template (DIT) import + provenance
 │   ├── config/
 │   │   └── docpouch.js        # DocPouch URL, OIDC config, structure
 │   ├── App.vue
@@ -114,10 +117,10 @@ All environment-specific settings live in `src/config/docpouch.js`:
 │   ├── structure-consensus-session.json
 │   └── tdd-consensus.json
 ├── Dockerfile                 # App-Image (nginx, statisch)
-├── nginx.conf                 # SPA-Serving unter /Tools/SysConsens/
+├── nginx.conf                 # SPA-Serving unter /tc/SysConsens/
 ├── docker-compose.yml         # DocPouch + App zusammen starten
 ├── index.html
-├── vite.config.js             # base: /Tools/SysConsens/
+├── vite.config.js             # base: /tc/SysConsens/
 └── RUNBOOK.md                 # Toolchain-Integrationsanleitung (Deutsch)
 ```
 

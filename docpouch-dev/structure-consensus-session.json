@@ -34,6 +34,16 @@
       "name": "votes",
       "displayName": "Votes",
       "type": "object"
+    },
+    {
+      "name": "sourceDocs",
+      "displayName": "Source Documents (data-flow inputs)",
+      "type": "array"
+    },
+    {
+      "name": "inheritedData",
+      "displayName": "Inherited Data (origin doc IDs)",
+      "type": "object"
     }
   ]
 }
