@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/Toolchain-Family/toolchain-manifest/toolchain-manifest.schema.json",
+  "$id": "https://github.com/J-and-D-Projectpad/toolchain-manifest/toolchain-manifest.schema.json",
   "title": "Toolchain Tool Manifest",
-  "description": "Manifest contract for tools participating in a Toolchain-Family toolchain. Aligned with the Toolchain Tool Manager (TTM) manifest contract: a tool serves this file at <url>/manifest.json with CORS enabled, and TTM fetches it to register the tool and map its roles onto DocPouch data structures.",
+  "description": "Manifest contract for tools participating in a J&D Projectpad toolchain. Aligned with the Toolchain Tool Manager (TTM) manifest contract: a tool serves this file at <url>/manifest.json with CORS enabled, and TTM fetches it to register the tool and map its roles onto DocPouch data structures.",
   "type": "object",
   "additionalProperties": false,
   "required": ["tool", "version", "roles"],

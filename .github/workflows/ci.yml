@@ -18,7 +18,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
-      - name: Validate public/manifest.json against vendored Toolchain-Family schema
+      - name: Validate public/manifest.json against vendored J&D Projectpad schema
         run: |
           npm install ajv@8 --no-save --silent > /dev/null
           node -e "const Ajv=require('ajv');const fs=require('fs');const schema=JSON.parse(fs.readFileSync('.github/toolchain-manifest.schema.json','utf8'));const m=JSON.parse(fs.readFileSync('public/manifest.json','utf8'));const v=new Ajv({allErrors:true}).compile(schema);if(!v(m)){console.error('INVALID');process.exit(1)}console.log('manifest valid')"
