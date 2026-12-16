@@ -50,6 +50,43 @@
           "type": "object"
         }
       ]
+    },
+    {
+      "key": "consensusVote",
+      "name": "Systemic Consensing Vote",
+      "description": "One vote document per participant and session. Each participant owns their own vote document, so collaborative voting works with docPouch 2.x, where shared readers cannot update content.",
+      "structure": [
+        {
+          "key": "sessionId",
+          "display": "Session ID",
+          "type": "string"
+        },
+        {
+          "key": "participant",
+          "display": "Participant",
+          "type": "string"
+        },
+        {
+          "key": "hasVoted",
+          "display": "Has Voted",
+          "type": "boolean"
+        },
+        {
+          "key": "votes",
+          "display": "Votes",
+          "type": "object"
+        },
+        {
+          "key": "sourceDocs",
+          "display": "Source Documents (data-flow inputs)",
+          "type": "array"
+        },
+        {
+          "key": "inheritedData",
+          "display": "Inherited Data (origin doc IDs)",
+          "type": "object"
+        }
+      ]
     }
   ],
   "icon": "iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAACrklEQVR4nO3dTTIDQRyGcZOaFZYcIbhBhOOgXAKROIWv45C4gcQRWGIbJapCKonMJDOpdD/Pb6FQEov/O293enwkayU4bH32y3heuoeL9aTo5yzsCQ+aHw59iR4bG4XMbqEncejhh2GuBzr4eIJQyfsAh7+65plNrsQcXLrOh+DxMnsTZPrCuoMPUjtDEGYuAQ4/XFlm928AHH74Zs1wakXUG673MWk3Jy8HuV8FKC4TA+DVH59pMx2rhf3Gu0e6Ees0N0dmPvLB/oXDJ+i0fkPgHgBuGACvfo6/s7YB4NLhe279kAabgdq5mz+ip6vNxCUAzgDAJbUz65/MBoAzAHBp39d/aKnzZ3MJgDMAcAYALu17DwDNBoAzAHAGAM5zADgbAM6jYDgbAM49AJwNAGcA4AwAnPcC4GwAOAMAZwDgDACcB0Fw3guAcwmAMwBw7gHgbAC41J8KZ7MB4NwDwNkAcAYAzgDApX1/OxTNBoAzAHAGAM5zADgbAM57AXA2AJx7ADgbAM4AwBkAOO8FwNkAcAYAzgDAeQ4AZwPAeS8AzgaAcw8AZwPAGQA4/0IInHsAOJcAOAMAZwDgDACcfy0czgaAMwBwBgDOgyA4GwDOewFwNgCcewA4GwDOAMAZADjvBcDZAHAGAM4AwHkOAOdRMJxLAJwBgEu+3+ydvvnf44Cer7cSGwDOAMANloBvuy4DKN3rrcHs0+Fn3AUguQTADQPQvfmpBMXv76xtALixq373xDOBmHVvR5t+Yu3vnLy6JYxQ73Z7bN6VrF+osE2bqXsAuH+v9J1jl4IY9O6mN3pl3gcqDLNmOHMJMAThyjK7XFd41SUhCC85mjt3xVeP3Besspf7fMt2pexvoOWZZzYLDdM2WA2LXJSFXc2GYbmKauJS6twwlKOM5fcL/UGq0e5nT/4AAAAASUVORK5CYII="

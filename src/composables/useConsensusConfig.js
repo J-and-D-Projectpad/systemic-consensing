@@ -29,14 +29,29 @@ const nameOf = (doc) => {
 }
 
 export const consensusStructure = ref(null)
+// Optional second role: one vote document per participant. Required for
+// collaborative voting with docPouch >= 2.0, where shared readers can no longer
+// update the session document's content.
+export const consensusVoteStructure = ref(null)
 export const configDocId = ref('')
 export const isConfigLoaded = ref(false)
 export const configLoadError = ref('')
 
 function resetConfig() {
   consensusStructure.value = null
+  consensusVoteStructure.value = null
   configDocId.value = ''
   isConfigLoaded.value = false
+}
+
+function readAssignment(assignment) {
+  if (!assignment || assignment.type === undefined || assignment.subType === undefined) return null
+  if (!assignment.structureId) return null
+  return {
+    type: assignment.type,
+    subType: assignment.subType,
+    structureId: assignment.structureId
+  }
 }
 
 export async function loadConsensusConfig() {
@@ -79,18 +94,18 @@ export async function loadConsensusConfig() {
     }
 
     const c = doc.content || {}
-    const a = c.assignments?.consensusSession
-    if (!a || a.type === undefined || a.subType === undefined || !a.structureId) {
+    const sessionAssignment = readAssignment(c.assignments?.consensusSession)
+    if (!sessionAssignment) {
       configLoadError.value =
         'This tool is not registered correctly: the "consensusSession" assignment is missing type, subType or structureId.'
       return null
     }
 
-    consensusStructure.value = {
-      type: a.type,
-      subType: a.subType,
-      structureId: a.structureId
-    }
+    consensusStructure.value = sessionAssignment
+    // The vote role is optional for backwards compatibility with TDDs created
+    // before docPouch 2.0. Without it the tool falls back to the legacy
+    // session-embedded votes (single-owner mode).
+    consensusVoteStructure.value = readAssignment(c.assignments?.consensusVote)
     configDocId.value = doc._id
     isConfigLoaded.value = true
     return consensusStructure.value

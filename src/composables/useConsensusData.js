@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { dpClient, currentUserId } from './useAuth.js'
-import { consensusStructure, isConfigLoaded } from './useConsensusConfig.js'
+import { consensusStructure, consensusVoteStructure, isConfigLoaded } from './useConsensusConfig.js'
 import { TOOL_NAME } from '../config/docpouch.js'
 
 const sessions = ref([])
@@ -92,6 +92,32 @@ export async function loadSessions() {
       subType: consensusStructure.value.subType
     })
     const loaded = (docs || []).map(deserializeSession)
+    // docPouch >= 2.0: shared readers cannot update the session document. Each
+    // participant therefore owns a separate vote document; merge those votes
+    // into the session view (vote documents win over legacy embedded votes).
+    if (consensusVoteStructure.value) {
+      try {
+        const voteDocs = await dpClient.fetchDocuments({
+          type: consensusVoteStructure.value.type,
+          subType: consensusVoteStructure.value.subType
+        })
+        const votesBySession = new Map()
+        for (const voteDoc of voteDocs || []) {
+          const c = voteDoc.content || {}
+          if (!c.sessionId || !c.participant) continue
+          if (!votesBySession.has(c.sessionId)) votesBySession.set(c.sessionId, {})
+          votesBySession.get(c.sessionId)[c.participant] = {
+            hasVoted: !!c.hasVoted,
+            votes: c.votes && typeof c.votes === 'object' ? c.votes : {}
+          }
+        }
+        for (const session of loaded) {
+          session.votes = { ...(session.votes || {}), ...(votesBySession.get(session._id) || {}) }
+        }
+      } catch (e) {
+        console.warn('Vote documents could not be loaded; falling back to session votes.', e)
+      }
+    }
     // PawCam-Demo-Session: falls noch keine Votes vorhanden, mit sinnvollen
     // Beispiel-Votes vorbefüllen (nur im Arbeitsspeicher, Server bleibt unberührt).
     for (const s of loaded) {
@@ -151,12 +177,57 @@ export async function createSession(payload) {
   return doc
 }
 
-// Eigene Stimme ohne Überschreiben fremder Stimmen speichern: frische Fassung aus
-// DocPouch laden, NUR den eigenen Eintrag in `votes` setzen, dann speichern. Hält
-// das Zeitfenster für gleichzeitige Stimmen klein (ohne eigenen DocPouch-Endpunkt
-// ist mehr nicht möglich).
-async function saveOwnVote(sessionId, participant, entry) {
+async function findOwnVoteDoc(sessionId, participant) {
+  if (!consensusVoteStructure.value) return null
+  const docs = await dpClient.fetchDocuments({
+    type: consensusVoteStructure.value.type,
+    subType: consensusVoteStructure.value.subType
+  })
+  return (docs || []).find((doc) => {
+    const c = doc.content || {}
+    return c.sessionId === sessionId && c.participant === participant
+  }) || null
+}
+
+// Saves the current participant's vote. With a consensusVote assignment each
+// participant owns a separate vote document; without it the legacy path writes
+// the vote into the session document (only works for the owner on docPouch 2.x).
+async function saveOwnVote(sessionId, participant, entry, sourceDocs = []) {
   if (!requireConfig()) throw new Error(loadError.value)
+  const voteStructure = consensusVoteStructure.value
+  if (voteStructure) {
+    const existing = await findOwnVoteDoc(sessionId, participant)
+    const content = {
+      sessionId,
+      participant,
+      hasVoted: !!entry.hasVoted,
+      votes: entry.votes && typeof entry.votes === 'object' ? entry.votes : {},
+      sourceDocs: Array.isArray(sourceDocs) ? sourceDocs : [],
+      inheritedData: {}
+    }
+    if (existing) {
+      await dpClient.updateDocument(existing._id, { content })
+    } else {
+      await dpClient.createDocument({
+        title: `${DEFAULT_TITLE} — Vote — ${participant}`,
+        type: voteStructure.type,
+        subType: voteStructure.subType,
+        content,
+        shareWithGroup: true,
+        shareWithDepartment: false,
+        public: false
+      })
+    }
+    const base =
+      sessions.value.find((s) => s._id === sessionId) ||
+      (currentSession.value && currentSession.value._id === sessionId ? currentSession.value : null)
+    if (base) {
+      return { ...base, votes: { ...(base.votes || {}), [participant]: entry } }
+    }
+    return { _id: sessionId, votes: { [participant]: entry } }
+  }
+
+  // Legacy fallback (TDD without consensusVote assignment).
   const [doc] = await dpClient.fetchDocuments({ _id: sessionId })
   const fresh = deserializeSession(doc)
   fresh.votes = { ...fresh.votes, [participant]: entry }
@@ -180,7 +251,12 @@ export async function joinSession(sessionId, participant) {
   if (!session) return null
   let fresh = session
   if (!session.votes[participant]) {
-    fresh = await saveOwnVote(sessionId, participant, { hasVoted: false, votes: {} })
+    fresh = await saveOwnVote(
+      sessionId,
+      participant,
+      { hasVoted: false, votes: {} },
+      session.sourceDocs || []
+    )
     replaceSession(sessionId, fresh)
   }
   currentSession.value = fresh
@@ -189,7 +265,12 @@ export async function joinSession(sessionId, participant) {
 
 export async function submitVotes(session, participant, votes) {
   if (!requireConfig()) return null
-  const fresh = await saveOwnVote(session._id, participant, { hasVoted: true, votes: { ...votes } })
+  const fresh = await saveOwnVote(
+    session._id,
+    participant,
+    { hasVoted: true, votes: { ...votes } },
+    session.sourceDocs || []
+  )
   replaceSession(session._id, fresh)
   return fresh
 }
