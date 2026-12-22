@@ -10,6 +10,7 @@
 import { ref } from 'vue'
 import { dpClient } from './useAuth.js'
 import { configDocId } from './useConsensusConfig.js'
+import { getFieldMappings, applyFieldMappings, resolveDitEntries } from '@j-and-d/toolchain-helpers'
 
 const TDD = { type: 0, subType: 0 }
 const DIT = { type: 0, subType: 1 }
@@ -114,6 +115,22 @@ export async function loadDitImports() {
     ])
 
     const ownDits = asArray(allDits).filter((d) => (d.content || {}).toolID === configDocId.value)
+    // Gen-2: Case-DITs verdrängen Vorlagen pro Quell-Struktur — der DIT des
+    // aktiven Case (?case=…) gilt vor der Vorlage; Vorlagen für andere Cases
+    // gelten nicht.
+    const activeCaseId = typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('case') || ''
+      : ''
+    const caseOwned = activeCaseId
+      ? ownDits.filter((d) => (d.content || {}).caseId === activeCaseId)
+      : []
+    const covered = new Set()
+    for (const d of caseOwned) {
+      const c = d.content || {}
+      for (const e of (Array.isArray(c.structures) ? c.structures : [])) {
+        if (e && e.incomingStructureId) covered.add(e.incomingStructureId)
+      }
+    }
     if (!ownDits.length) {
       ditError.value =
         'No Data Import Template (DIT) is defined for this tool. An administrator must create one in the Toolchain Dashboard before data can be imported.'
@@ -127,13 +144,25 @@ export async function loadDitImports() {
         .map((s) => [s._id, s])
     )
 
+    const selectedDits = [
+      ...caseOwned,
+      ...ownDits.filter((d) => {
+        const c = d.content || {}
+        if (c.caseId) return false
+        return true
+      }),
+    ]
+
     const imports = []
-    for (const dit of ownDits) {
+    for (const dit of selectedDits) {
       const c = dit.content || {}
+      const isCaseDit = !!(c.caseId && activeCaseId && c.caseId === activeCaseId)
       const entries = Array.isArray(c.structures) ? c.structures : []
       for (let i = 0; i < entries.length; i++) {
         const entry = await resolveStructureEntry(entries[i])
         if (!entry || !entry.incomingStructureId) continue
+        // Vorlagen-Einträge, deren Quell-Struktur ein Case-DIT abdeckt, sind verdrängt.
+        if (!isCaseDit && covered.has(entry.incomingStructureId)) continue
 
         const info = assignments.get(entry.incomingStructureId) || {}
         const structure = structures.get(entry.incomingStructureId) || {}
@@ -202,23 +231,26 @@ export async function importFromDit(importDef) {
     const content = doc.content || {}
     const values = []
 
-    if (importDef.importString) {
+    // Normative Präzedenz (Gen-2): fieldMappings sind maßgeblich, sobald sie
+    // vorhanden sind — importString wird in dem Fall ignoriert. Ohne
+    // fieldMappings gilt der importString (Legacy-Vertrag).
+    const mappingFields = getFieldMappings(importDef)
+    if (mappingFields.length) {
+      const mapped = applyFieldMappings(content, mappingFields)
+      for (const value of Object.values(mapped)) {
+        if (Array.isArray(value)) {
+          value.forEach((v) => {
+            const text = stringify(v).trim()
+            if (text) values.push(text)
+          })
+        } else {
+          const text = stringify(value).trim()
+          if (text) values.push(text)
+        }
+      }
+    } else if (importDef.importString) {
       const resolved = resolveImportString(importDef.importString, content).trim()
       if (resolved) values.push(resolved)
-    }
-
-    for (const mapping of importDef.fieldMappings) {
-      const value = readPath(content, mapping.source)
-      if (value === undefined || value === null) continue
-      if (Array.isArray(value)) {
-        value.forEach((v) => {
-          const text = stringify(v).trim()
-          if (text) values.push(text)
-        })
-      } else {
-        const text = stringify(value).trim()
-        if (text) values.push(text)
-      }
     }
 
     // A DIT without importString/fieldMappings is invalid, but a readable
