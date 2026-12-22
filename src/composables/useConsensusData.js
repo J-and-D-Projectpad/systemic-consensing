@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { dpClient, currentUserId } from './useAuth.js'
 import { consensusStructure, consensusVoteStructure, isConfigLoaded } from './useConsensusConfig.js'
 import { TOOL_NAME } from '../config/docpouch.js'
-import { getActiveCaseId } from '@j-and-d/toolchain-helpers'
+import { getActiveCaseId, visibleCaseDocs } from '@j-and-d/toolchain-helpers'
 
 const sessions = ref([])
 const currentSession = ref(null)
@@ -35,7 +35,9 @@ function serializeSession(session) {
     inheritedData:
       session.inheritedData && typeof session.inheritedData === 'object'
         ? session.inheritedData
-        : {}
+        : {},
+    // Keep the case binding when an existing session is saved again.
+    ...(session.caseId ? { caseId: session.caseId } : {})
   }
 }
 
@@ -92,7 +94,8 @@ export async function loadSessions() {
       type: consensusStructure.value.type,
       subType: consensusStructure.value.subType
     })
-    const loaded = (docs || []).map(deserializeSession)
+    // Sessions of other cases stay hidden (multi-tenant isolation).
+    const loaded = visibleCaseDocs(docs, getActiveCaseId()).map(deserializeSession)
     // docPouch >= 2.0: shared readers cannot update the session document. Each
     // participant therefore owns a separate vote document; merge those votes
     // into the session view (vote documents win over legacy embedded votes).
@@ -211,8 +214,9 @@ async function saveOwnVote(sessionId, participant, entry, sourceDocs = []) {
       sourceDocs: Array.isArray(sourceDocs) ? sourceDocs : [],
       inheritedData: {}
     }
-    // Case binding: vote documents carry their case like session documents.
-    const voteCaseId = getActiveCaseId()
+    // Case binding: a vote belongs to the case of its session.
+    const session = sessions.value.find((s) => s._id === sessionId)
+    const voteCaseId = session?.caseId || getActiveCaseId()
     if (voteCaseId) content.caseId = voteCaseId
     if (existing) {
       await dpClient.updateDocument(existing._id, { content })
