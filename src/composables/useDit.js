@@ -10,7 +10,7 @@
 import { ref } from 'vue'
 import { dpClient } from './useAuth.js'
 import { configDocId } from './useConsensusConfig.js'
-import { getFieldMappings, applyFieldMappings, selectDitEntries } from '@j-and-d/toolchain-helpers'
+import { getFieldMappings, applyFieldMappings, selectDitEntries, selectSourceDocs, getActiveCaseId } from '@j-and-d/toolchain-helpers'
 
 const TDD = { type: 0, subType: 0 }
 const DIT = { type: 0, subType: 1 }
@@ -178,11 +178,30 @@ export async function importFromDit(importDef) {
     throw new Error('The source structure of this Data Import Template contains no documents.')
   }
 
+  // Case-scoped source selection (multi-tenant isolation): documents of other
+  // cases are never candidates; this case's stamped documents match exactly;
+  // legacy unstamped documents fall back to case-name matching. The case name
+  // comes from the case document (?case=<caseDocId>).
+  const activeCaseId = getActiveCaseId()
+  let caseName = ''
+  if (activeCaseId) {
+    const caseDoc = (await dpClient.fetchDocuments({ _id: activeCaseId }))?.[0]
+    caseName = String(caseDoc?.content?.name || caseDoc?.title || '')
+  }
+  // SysConsens aggregates options from ALL of the case's source documents —
+  // its import is inherently multi-document; isolation comes from the pool.
+  const scoped = selectSourceDocs(docs, caseName, true, activeCaseId)
+  if (!scoped.length) {
+    throw new Error(
+      'No source document belongs to this case. Open the tool from the Toolchain Dashboard workspace (?case=…).'
+    )
+  }
+
   const importedAt = new Date().toISOString()
   const options = []
   const sourceDocs = []
 
-  for (const doc of docs) {
+  for (const doc of scoped) {
     const content = doc.content || {}
     const values = []
 

@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { dpClient, currentUserId } from './useAuth.js'
 import { consensusStructure, consensusVoteStructure, isConfigLoaded } from './useConsensusConfig.js'
 import { TOOL_NAME } from '../config/docpouch.js'
+import { getActiveCaseId } from '@j-and-d/toolchain-helpers'
 
 const sessions = ref([])
 const currentSession = ref(null)
@@ -162,6 +163,11 @@ export async function createSession(payload) {
         ? payload.inheritedData
         : {}
   }
+  const content = serializeSession(session)
+  // Case binding: the session document carries its case (?case=<caseDocId>) so
+  // downstream imports can scope to it (multi-tenant isolation).
+  const activeCaseId = getActiveCaseId()
+  if (activeCaseId) content.caseId = activeCaseId
   const base = {
     type: consensusStructure.value.type,
     subType: consensusStructure.value.subType,
@@ -169,7 +175,7 @@ export async function createSession(payload) {
     shareWithGroup: true,
     shareWithDepartment: false,
     public: false,
-    content: serializeSession(session)
+    content
   }
   const created = await dpClient.createDocument(base)
   const doc = deserializeSession(created)
@@ -205,6 +211,9 @@ async function saveOwnVote(sessionId, participant, entry, sourceDocs = []) {
       sourceDocs: Array.isArray(sourceDocs) ? sourceDocs : [],
       inheritedData: {}
     }
+    // Case binding: vote documents carry their case like session documents.
+    const voteCaseId = getActiveCaseId()
+    if (voteCaseId) content.caseId = voteCaseId
     if (existing) {
       await dpClient.updateDocument(existing._id, { content })
     } else {

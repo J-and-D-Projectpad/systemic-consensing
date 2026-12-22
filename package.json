@@ -14,7 +14,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@j-and-d/toolchain-helpers": "github:J-and-D-Projectpad/Toolchain-Helpers#v2.1.0",
+    "@j-and-d/toolchain-helpers": "github:J-and-D-Projectpad/Toolchain-Helpers#v2.2.3",
     "docpouch-client": "^1.4.0",
     "vue": "^3.5.35"
   },
