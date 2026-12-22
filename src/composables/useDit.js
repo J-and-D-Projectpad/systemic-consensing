@@ -10,7 +10,7 @@
 import { ref } from 'vue'
 import { dpClient } from './useAuth.js'
 import { configDocId } from './useConsensusConfig.js'
-import { getFieldMappings, applyFieldMappings, resolveDitEntries } from '@j-and-d/toolchain-helpers'
+import { getFieldMappings, applyFieldMappings, selectDitEntries } from '@j-and-d/toolchain-helpers'
 
 const TDD = { type: 0, subType: 0 }
 const DIT = { type: 0, subType: 1 }
@@ -58,25 +58,6 @@ export function resolveImportString(template, content) {
   })
 }
 
-// DIT structures[] may either inline the Data Import String fields or point to
-// a type 0 / subType 2 document (older/other Dashboard variants).
-async function resolveStructureEntry(entry) {
-  if (!entry) return null
-  if (typeof entry === 'string') {
-    const [doc] = await dpClient.fetchDocuments({ _id: entry })
-    return doc?.content || null
-  }
-  if (typeof entry === 'object') {
-    if (entry.incomingStructureId || entry.importString || entry.templateName) return entry
-    const id = entry._id || entry.id
-    if (id) {
-      const [doc] = await dpClient.fetchDocuments({ _id: id })
-      return doc?.content || null
-    }
-  }
-  return null
-}
-
 function buildAssignmentIndex(tdds) {
   const index = new Map()
   ;(tdds || []).forEach((tdd) => {
@@ -118,19 +99,10 @@ export async function loadDitImports() {
     // Gen-2: Case-DITs verdrängen Vorlagen pro Quell-Struktur — der DIT des
     // aktiven Case (?case=…) gilt vor der Vorlage; Vorlagen für andere Cases
     // gelten nicht.
-    const activeCaseId = typeof window !== 'undefined'
-      ? new URLSearchParams(window.location.search).get('case') || ''
-      : ''
-    const caseOwned = activeCaseId
-      ? ownDits.filter((d) => (d.content || {}).caseId === activeCaseId)
-      : []
-    const covered = new Set()
-    for (const d of caseOwned) {
-      const c = d.content || {}
-      for (const e of (Array.isArray(c.structures) ? c.structures : [])) {
-        if (e && e.incomingStructureId) covered.add(e.incomingStructureId)
-      }
-    }
+    const activeCaseId =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('case') || ''
+        : ''
     if (!ownDits.length) {
       ditError.value =
         'No Data Import Template (DIT) is defined for this tool. An administrator must create one in the Toolchain Dashboard before data can be imported.'
@@ -144,52 +116,35 @@ export async function loadDitImports() {
         .map((s) => [s._id, s])
     )
 
-    const selectedDits = [
-      ...caseOwned,
-      ...ownDits.filter((d) => {
-        const c = d.content || {}
-        if (c.caseId) return false
-        return true
-      }),
-    ]
+    const fetchDocById = async (id) => (await dpClient.fetchDocuments({ _id: id }))?.[0] || null
+    const entries = await selectDitEntries(ownDits, configDocId.value, activeCaseId, fetchDocById)
 
     const imports = []
-    for (const dit of selectedDits) {
-      const c = dit.content || {}
-      const isCaseDit = !!(c.caseId && activeCaseId && c.caseId === activeCaseId)
-      const entries = Array.isArray(c.structures) ? c.structures : []
-      for (let i = 0; i < entries.length; i++) {
-        const entry = await resolveStructureEntry(entries[i])
-        if (!entry || !entry.incomingStructureId) continue
-        // Vorlagen-Einträge, deren Quell-Struktur ein Case-DIT abdeckt, sind verdrängt.
-        if (!isCaseDit && covered.has(entry.incomingStructureId)) continue
+    for (const entry of entries) {
+      const info = assignments.get(entry.incomingStructureId) || {}
+      const structure = structures.get(entry.incomingStructureId) || {}
+      const sourceType = info.type !== undefined ? info.type : structure.type
+      const sourceSubType = info.subType !== undefined ? info.subType : structure.subType
+      if (sourceType === undefined || sourceSubType === undefined) continue
 
-        const info = assignments.get(entry.incomingStructureId) || {}
-        const structure = structures.get(entry.incomingStructureId) || {}
-        const sourceType = info.type !== undefined ? info.type : structure.type
-        const sourceSubType = info.subType !== undefined ? info.subType : structure.subType
-        if (sourceType === undefined || sourceSubType === undefined) continue
+      const sourceToolName =
+        info.toolName || structure.name || entry.templateName || 'upstream tool'
+      const structureName = info.role || structure.name || entry.incomingStructureId || 'structure'
 
-        const sourceToolName =
-          info.toolName || structure.name || entry.templateName || 'upstream tool'
-        const structureName =
-          info.role || structure.name || entry.incomingStructureId || 'structure'
-
-        imports.push({
-          id: `${dit._id}:${i}`,
-          ditId: dit._id,
-          ditName: c.name || dit.title || 'Data Import Template',
-          templateName: entry.templateName || structure.name || c.name || 'Import',
-          incomingStructureId: entry.incomingStructureId,
-          sourceType,
-          sourceSubType,
-          sourceToolName,
-          structureName,
-          importString: entry.importString || '',
-          fieldMappings: Array.isArray(entry.fieldMappings) ? entry.fieldMappings : [],
-          importTarget: entry.importTarget || 'options'
-        })
-      }
+      imports.push({
+        id: `${entry.ditId}:${entry.index}`,
+        ditId: entry.ditId,
+        ditName: entry.ditName || 'Data Import Template',
+        templateName: entry.templateName || structure.name || entry.ditName || 'Import',
+        incomingStructureId: entry.incomingStructureId,
+        sourceType,
+        sourceSubType,
+        sourceToolName,
+        structureName,
+        importString: entry.importString || '',
+        fieldMappings: Array.isArray(entry.fieldMappings) ? entry.fieldMappings : [],
+        importTarget: entry.importTarget || 'options'
+      })
     }
 
     ditImports.value = imports
