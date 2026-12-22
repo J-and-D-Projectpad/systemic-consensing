@@ -123,3 +123,27 @@ describe('useDit — Data Import Templates', () => {
     ])
   })
 })
+
+describe('Gen-2: fieldMappings-Präzedenz', () => {
+  it('fieldMappings verdrängen importString und liefern strukturierte Werte als Optionen', async () => {
+    fetchDocuments.mockImplementation((query) => {
+      if (query.type === 9 && query.subType === 2) return Promise.resolve(SOURCE_DOCS)
+      return Promise.resolve([])
+    })
+
+    const payload = await importFromDit({
+      sourceType: 9,
+      sourceSubType: 2,
+      incomingStructureId: 'source-struct-1',
+      sourceToolName: 'Upstream Tool',
+      importString: '[name] — SOLLTE IGNORIERT WERDEN',
+      importTarget: 'options',
+      fieldMappings: [
+        { source: 'options[0]', target: 'options' },
+        { source: 'name', target: 'options' },
+      ],
+    })
+
+    expect(payload.options).toEqual(['Option A', 'Option B'])
+  })
+})
