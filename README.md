@@ -69,7 +69,7 @@ Output goes to `dist/`. The Vite `base` is `/tc/SysConsens/`, so the app is depl
 
 ### Production deployment
 
-Deployed via SFTP to `/www/Tools/SysConsens` on `tapassio.pantek.ch` (port `2222`) and served publicly at `https://tapassio.pantek.ch/tc/SysConsens/`. See `RUNBOOK.md` for the full tool-agnostic integration guide (manifest, DocPouch structures, TDD registration, OIDC client, verification).
+Deployed via SFTP to `/www/tc/SysConsens/` on `tapassio.pantek.ch` (port `2222`) and served publicly at `https://tapassio.pantek.ch/tc/SysConsens/`. See `RUNBOOK.md` for the full tool-agnostic integration guide (manifest, DocPouch structures, TDD registration, OIDC client, verification).
 
 ## Configuration
 
