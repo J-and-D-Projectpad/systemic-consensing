@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import DocPouchClient from 'docpouch-client'
 import { DOCPOUCH_URL, OIDC_CONFIG, AUTH_METHOD } from '../config/docpouch.js'
+import { dropStaleCaseQuery, rememberCaseQuery, restoreCaseQuery } from '../utils/caseQuery.js'
 
 const dpClient = new DocPouchClient(DOCPOUCH_URL, 0)
 dpClient.setOidcConfig(OIDC_CONFIG)
@@ -12,11 +13,13 @@ export const currentUserId = ref('')
 export const loginError = ref('')
 
 export async function initAuth() {
+  dropStaleCaseQuery()
   // Case 1: Rückkehr von einem OIDC-Login (URL enthält ?code=...)
   if (window.location.search.includes('code=')) {
     const ok = await dpClient.handleOidcCallback()
     if (ok) {
       window.history.replaceState({}, '', window.location.pathname)
+      restoreCaseQuery()
       await onLoginSuccess()
     }
     authInitialized.value = true
@@ -55,6 +58,7 @@ export async function loginJwt(username, password) {
 
 // Produktion: OIDC-Redirect
 export function loginOidc() {
+  rememberCaseQuery()
   dpClient.loginWithOidc(OIDC_CONFIG)
 }
 
